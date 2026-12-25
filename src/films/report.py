@@ -22,7 +22,7 @@ def markdown(head: list[str], rows: list[list[str]]) -> str:
 def first_version(results: Path) -> str:
     methods = json.loads((results / "first-version.json").read_text())
     rows = [
-        [name, "–" if values["MAE"] is None else f"{values['MAE'][0]:.3f}", f"{values['Recall@20'][0]:.1%}"]
+        [name, f"{values['MAE'][0]:.3f}" if "MAE" in values else "–", f"{values['Recall@20'][0]:.1%}"]
         for name, values in methods.items()
     ]
     return markdown(["Method", "Rating error (MAE)", "Hidden films found in the first 20"], rows)

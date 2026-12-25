@@ -22,8 +22,9 @@ def test_a_like_starts_at_four_stars():
 
 
 def test_rare_films_go_first_then_people_with_few_likes():
-    ratings = pd.DataFrame([(person, film, 5) for person in (1, 2) for film in range(5)] + [(3, film, 5) for film in (0, 1, 2, 3, 9)],
-                           columns=["person", "film", "stars"])
+    liked = {1: [0, 1, 2, 3, 4], 2: [0, 1, 2, 3, 4], 3: [0, 1, 2, 3, 9]}
+    rows = [(person, film, 5) for person, films in liked.items() for film in films]
+    ratings = pd.DataFrame(rows, columns=["person", "film", "stars"])
     # Film 9 has one like: without it, person 3 only has four.
     assert set(data.keep_likes(ratings, fewest_per_film=2)["person"]) == {1, 2}
 

@@ -82,7 +82,8 @@ def main() -> None:
     for method in draws[0]:
         values = pd.DataFrame([draw[method] for draw in draws])
         mean, spread = values.mean(), values.std()
-        result[method] = {name: None if np.isnan(mean[name]) else [round(mean[name], 4), round(spread[name], 4)] for name in values}
+        known = [name for name in values if not np.isnan(mean[name])]
+        result[method] = {name: [round(mean[name], 5), round(spread[name], 5)] for name in known}
         cells = ["-" if np.isnan(mean[name]) else f"{mean[name]:.3f} ± {spread[name]:.3f}" for name in values]
         print(f"{method:36}{cells[0]:>16}{cells[1]:>18}{cells[2]:>26}")
     print(f"Mean of {DRAWS} draws ± standard deviation between draws")
