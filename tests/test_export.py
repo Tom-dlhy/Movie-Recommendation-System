@@ -33,30 +33,28 @@ def weights(split):
 def test_the_file_is_read_back_as_it_was_written(split, weights):
     count = np.asarray(split.train.sum(axis=0)).ravel()
     place = np.random.default_rng(0).random((60, 2)) * export.BOX
-    measured = {"popular": 0.1, "ease": 0.2, "model": 0.3}
-    text = export.to_json([f"Film {i}, The (19{i + 10})" for i in range(60)], place, count, weights, measured, 60)
-    page = json.loads(text)
+    films = export.describe([f"Film {i}, The (19{i + 10})" for i in range(60)], place, count)
+    page = json.loads(json.dumps({"films": films, **export.pack(weights)}))
 
     assert page["films"][3] == ["The Film 3", 1913, round(place[3, 0]), round(place[3, 1]), int(count[3])]
-    assert page["measured"] == measured and page["catalogue"] == 60
 
     # The same steps as in the page: one signed byte per weight, row after row.
     raw = np.frombuffer(base64.b64decode(page["weights"]), dtype=np.int8).astype(float).reshape(60, 60) / 127
     read = np.sign(raw) * raw * raw * page["largest"]
-    assert np.array_equal(read, export.unpack(page["weights"], page["largest"]))
+    assert np.array_equal(read, export.unpack(page["largest"], page["weights"]))
     # Each weight is off by half a step at most, on a square root scale.
     assert np.abs(np.sqrt(np.abs(read)) - np.sqrt(np.abs(weights))).max() <= np.sqrt(page["largest"]) / 127 / 2 + 1e-6
     assert np.all((np.sign(read) == np.sign(weights)) | (read == 0))
 
     # Written again from what was read, the file does not change.
-    assert export.pack(read) == (page["weights"], pytest.approx(page["largest"]))
+    assert export.pack(read) == {"weights": page["weights"], "largest": pytest.approx(page["largest"])}
 
 
 def test_the_page_gives_the_advice_of_the_full_model(split, weights):
     everything = np.arange(60)
     count = np.asarray(split.train.sum(axis=0)).ravel()
     assert np.all(export.same_advice(weights, weights, everything, count) == 1)
-    assert export.same_advice(weights, export.unpack(*export.pack(weights)), everything, count).mean() > 0.9
+    assert export.same_advice(weights, export.unpack(**export.pack(weights)), everything, count).mean() > 0.9
 
 
 def test_shared_public(split):

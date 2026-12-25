@@ -1,8 +1,8 @@
 """The page: `films.json`, with the 1,000 most liked films, their map, and the weights of the model between them."""
 
 import base64
-import json
 import re
+from collections.abc import Iterable
 
 import numpy as np
 import scipy.sparse as sp
@@ -10,12 +10,12 @@ from sklearn.manifold import TSNE
 
 SHOWN = 1000
 BOX = (1000, 680)
-SEED = 2  # of the map. Chosen by eye among a few draws, for groups that are easy to name. It changes no advice.
+SEED = 4  # of the map: the draw where the names of the demo are the easiest to read. It changes no advice.
 SMALLEST = 0.003  # smaller weights are left out: the file, once compressed, is 2.6 times lighter
 ARTICLES = "The|A|An|Le|La|Les|Il|El|Das|Der|Die"
 
 
-# --- Titles --------------------------------------------------------------------------------------------------------
+# --- Films ---------------------------------------------------------------------------------------------------------
 
 
 def clean_title(title: str) -> tuple[str, int]:
@@ -26,6 +26,14 @@ def clean_title(title: str) -> tuple[str, int]:
     if turned := re.fullmatch(rf"(.*), ({ARTICLES})", name):
         name = f"{turned[2]} {turned[1]}"
     return name, int(year)
+
+
+def describe(titles: Iterable[str], place: np.ndarray, count: np.ndarray) -> list[list]:
+    """One row per film: title, year, x, y, number of people who like it."""
+    return [
+        [*clean_title(title), int(x), int(y), int(people)]
+        for title, (x, y), people in zip(titles, place.round(), count, strict=True)
+    ]
 
 
 # --- Map -----------------------------------------------------------------------------------------------------------
@@ -79,24 +87,25 @@ def without_small(weights: np.ndarray) -> np.ndarray:
     return np.where(np.abs(weights) < SMALLEST, 0, weights)
 
 
-def pack(weights: np.ndarray) -> tuple[str, float]:
+def pack(weights: np.ndarray) -> dict:
     """One signed byte per weight. Most weights are small: the square root keeps them precise."""
     largest = float(np.abs(weights).max())
     packed = np.round(np.sign(weights) * np.sqrt(np.abs(weights) / largest) * 127).astype(np.int8)
-    return base64.b64encode(packed.tobytes()).decode(), largest
+    return {"largest": largest, "weights": base64.b64encode(packed.tobytes()).decode()}
 
 
-def unpack(text: str, largest: float) -> np.ndarray:
+def unpack(largest: float, weights: str) -> np.ndarray:
     """What the page does to read the weights."""
-    value = np.frombuffer(base64.b64decode(text), dtype=np.int8) / 127
+    value = np.frombuffer(base64.b64decode(weights), dtype=np.int8) / 127
     return (np.sign(value) * value**2 * largest).reshape((int(np.sqrt(len(value))),) * 2)
 
 
-def same_advice(full: np.ndarray, page: np.ndarray, shown: np.ndarray, count: np.ndarray, likes: int = 3, advised: int = 8) -> np.ndarray:
+def same_advice(full: np.ndarray, page: np.ndarray, shown: np.ndarray, count: np.ndarray) -> np.ndarray:
     """The page only knows 1,000 films, with rounded weights: the share of its advice that the full model gives too.
 
     Judged on 2,000 made-up visitors who like three films of the map, drawn according to how many people like them.
     """
+    likes, advised = 3, 8
     random = np.random.default_rng(0)
     shares = []
     for _ in range(2000):
@@ -106,16 +115,3 @@ def same_advice(full: np.ndarray, page: np.ndarray, shown: np.ndarray, count: np
         best_full, best_page = np.argsort(-by_full)[:advised], shown[np.argsort(-by_page)[:advised]]
         shares.append(len(set(best_full) & set(best_page)) / advised)
     return np.array(shares)
-
-
-# --- File ----------------------------------------------------------------------------------------------------------
-
-
-def to_json(titles: list[str], place: np.ndarray, count: np.ndarray, weights: np.ndarray, measured: dict[str, float], catalogue: int) -> str:
-    text, largest = pack(weights)
-    films = [
-        [*clean_title(title), int(x), int(y), int(people)]
-        for title, (x, y), people in zip(titles, place.round(), count, strict=True)
-    ]
-    page = {"films": films, "measured": measured, "catalogue": catalogue, "largest": largest, "weights": text}
-    return json.dumps(page, ensure_ascii=False, separators=(",", ":")) + "\n"

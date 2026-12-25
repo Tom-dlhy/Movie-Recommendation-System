@@ -10,6 +10,11 @@ DATASETS = {"ml-20m": "20M", "ml-32m": "32M"}
 MEASURES = ["Recall@20", "Recall@50", "NDCG@100"]
 
 
+def read_grid(results: Path, name: str) -> pd.DataFrame:
+    """The table written by `films tune`: one row per setting."""
+    return pd.read_csv(results / f"tune-{name}.csv", index_col=["beta", "dropout", "penalty"])
+
+
 def markdown(head: list[str], rows: list[list[str]]) -> str:
     return "\n".join("| " + " | ".join(row) + " |" for row in [head, ["---"] * len(head), *rows])
 
@@ -42,16 +47,17 @@ def variety(results: Path) -> str:
 
 
 def settings(results: Path) -> str:
-    """How many settings are as good as the best one: within one standard error of it, on the validation people."""
+    """The settings kept for both datasets, and how many others are as good: within one standard error of the best one."""
+    kept = json.loads((results / "test.json").read_text())["settings"]["model"]
     rows = []
     for name, label in DATASETS.items():
-        grid = pd.read_csv(results / f"tune-{name}.csv").sort_values("NDCG@100", ascending=False)
-        best = grid.iloc[0]
+        grid = read_grid(results, name)
+        best = grid.loc[grid["NDCG@100"].idxmax()]
         close = (grid["NDCG@100"] >= best["NDCG@100"] - best["NDCG@100 error"]).sum()
-        alone = grid[(grid["beta"] == 0) & (grid["dropout"] == 0)].iloc[0]
-        kept = f"β = {best['beta']:g}, p = {best['dropout']:.2f}, λ = {best['penalty']:g}"
-        rows.append([label, kept, f"λ = {alone['penalty']:g}", f"{close} of {len(grid)}"])
-    return markdown(["MovieLens", "This model", "EASE", "Settings within one standard error of the best"], rows)
+        ours = grid.loc[tuple(kept.values()), "NDCG@100"]
+        rows.append([label, f"{ours:.4f}", f"{best['NDCG@100']:.4f}", f"{close} of {len(grid)}"])
+    head = ["MovieLens", "NDCG@100 of the settings kept", "Best of the grid", "Settings within one standard error of the best"]
+    return markdown(head, rows)
 
 
 def all_tables(results: Path) -> str:

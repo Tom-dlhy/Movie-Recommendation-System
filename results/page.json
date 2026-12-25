@@ -1,0 +1,8 @@
+{
+  "advice identical to the full model": [
+    0.94231,
+    0.00168
+  ],
+  "public shared by neighbours": 0.295,
+  "public shared by two films at random": 0.113
+}

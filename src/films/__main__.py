@@ -66,69 +66,80 @@ def tune(name: str) -> None:
     pd.DataFrame(rows).to_csv(RESULTS / f"tune-{name}.csv", index=False)
 
 
-def chosen(name: str) -> tuple[Settings, Settings]:
-    """The best settings on the validation people: for EASE alone (only its penalty is free), and for the model."""
-    grid = pd.read_csv(RESULTS / f"tune-{name}.csv").sort_values("NDCG@100", ascending=False)
-    alone = grid[(grid["beta"] == 0) & (grid["dropout"] == 0)]
-    return tuple(Settings(*map(float, rows.iloc[0][["beta", "dropout", "penalty"]])) for rows in (alone, grid))
+def chosen() -> tuple[Settings, Settings]:
+    """The settings of EASE alone (only its penalty is free) and of the model: the best NDCG@100 on the validation people.
+
+    Many settings are too close to tell apart, so we keep the same one for both datasets: the best on average.
+    """
+    grids = [report.read_grid(RESULTS, name)["NDCG@100"] for name in data.FEWEST_LIKES_PER_FILM]
+    average = sum(grids) / len(grids)
+    return Settings(0.0, 0.0, average.loc[0.0, 0.0].idxmax()), Settings(*average.idxmax())
 
 
 def test() -> None:
     """The final measures, on the test people, with the settings chosen on the validation people."""
-    result = {}
-    for name in data.FEWEST_LIKES_PER_FILM:
-        split = data.load(name)
-        ease, model = chosen(name)
-        count = np.asarray(split.train.sum(axis=0)).ravel()
-        known = np.argsort(-count, kind="stable")[: export.SHOWN]
-        hidden = split.test.hidden.indices
-        methods, per_person = {}, {}
-        for method, settings in (("popular", None), ("ease", ease), ("model", model)):
-            score = metrics.weights(fit(split.train, settings)) if settings else metrics.popularity(split.train)
-            advice = metrics.advise(score, split.test.given)
-            per_person[method] = metrics.measure(advice, split.test.hidden)
-            first = advice[:, :20]
-            methods[method] = {measure: Mean.of(values) for measure, values in per_person[method].items()} | {
-                "catalogue advised": round(len(np.unique(first)) / len(split.films), 4),
-                "advice among the 1,000 most liked": round(float(np.isin(first, known).mean()), 4),
-            }
-            print(name, method, settings or "", methods[method], flush=True)
-        result[name] = {
-            "people judged": len(per_person["model"]["Recall@20"]),
-            "training people": split.train.shape[0],
-            "films": len(split.films),
-            "settings": {"ease": ease._asdict(), "model": model._asdict()},
-            "methods": methods,
-            # Both methods judge the same people: the error of the difference is much smaller than that of each mean.
-            "gain over ease": {
-                measure: Mean.of(values - per_person["ease"][measure]) for measure, values in per_person["model"].items()
-            },
-            "hidden films among the 1,000 most liked": round(float(np.isin(hidden, known).mean()), 4),
-            # The rule "at least 50 likes" counts everyone, test people included. These films owe their place to it.
-            "films under the limit without the held-out people": int((count < data.FEWEST_LIKES_PER_FILM[name]).sum()),
-            "their share of the hidden films": round(float((count[hidden] < data.FEWEST_LIKES_PER_FILM[name]).mean()), 5),
+    ease, model = chosen()
+    result = {"settings": {"ease": ease._asdict(), "model": model._asdict()}}
+    for name, fewest_likes in data.FEWEST_LIKES_PER_FILM.items():
+        result[name] = _compare(data.load(name), fewest_likes, {"popular": None, "ease": ease, "model": model})
+        print(name, json.dumps(result[name], indent=2), flush=True)
+    _write(RESULTS / "test.json", result)
+
+
+def _compare(split: data.Split, fewest_likes: int, settings: dict[str, Settings | None]) -> dict:
+    count, known = _most_liked(split)
+    methods, per_person = {}, {}
+    for method, values in settings.items():
+        score = metrics.weights(fit(split.train, values)) if values else metrics.popularity(split.train)
+        advice = metrics.advise(score, split.test.given)
+        per_person[method] = metrics.measure(advice, split.test.hidden)
+        first = advice[:, :20]
+        methods[method] = {measure: Mean.of(each) for measure, each in per_person[method].items()} | {
+            "catalogue advised": round(len(np.unique(first)) / len(split.films), 4),
+            "advice among the 1,000 most liked": _share(np.isin(first, known)),
         }
-    _write(RESULTS / "test.json", json.dumps(result, indent=2) + "\n")
+    # Both methods judge the same people, so the error of the difference is much smaller than that of each mean.
+    ease, model = per_person["ease"], per_person["model"]
+    hidden = split.test.hidden.indices
+    return {
+        "training people": split.train.shape[0],
+        "people judged": len(model["Recall@20"]),
+        "films": len(split.films),
+        "methods": methods,
+        "gain over ease": {measure: Mean.of(model[measure] - ease[measure]) for measure in model},
+        "hidden films among the 1,000 most liked": _share(np.isin(hidden, known)),
+        # The rule "at least 50 likes" counts everyone, test people included. These films owe their place to it.
+        "films under the limit without the held-out people": int((count < fewest_likes).sum()),
+        "their share of the hidden films": _share(count[hidden] < fewest_likes),
+    }
 
 
 def page() -> None:
     """Writes build/films.json, the file read by the demo of the portfolio."""
     split, titles = data.load("ml-32m"), data.read_titles("ml-32m")
-    B = fit(split.train, chosen("ml-32m")[1])
-    count = np.asarray(split.train.sum(axis=0)).ravel().astype(int)
-    shown = np.argsort(-count, kind="stable")[: export.SHOWN]
+    count, shown = _most_liked(split)
+    B = fit(split.train, chosen()[1])
+    weights = export.without_small(B[np.ix_(shown, shown)])
     shared = export.shared_public(split.train[:, shown])
     place = export.draw_map(shared)
     methods = json.loads((RESULTS / "test.json").read_text())["ml-32m"]["methods"]
-    measured = {method: round(values["Recall@20"][0], 4) for method, values in methods.items()}
-    weights = export.without_small(B[np.ix_(shown, shown)])
-    _write(BUILD / "films.json", export.to_json(list(titles[split.films[shown]]), place, count[shown], weights, measured, len(split.films)))
+    content = {
+        "films": export.describe(titles[split.films[shown]], place, count[shown]),
+        "measured": {method: round(values["Recall@20"][0], 4) for method, values in methods.items()},
+        "catalogue": len(split.films),
+        **export.pack(weights),
+    }
+    _write(BUILD / "films.json", content, compact=True)
 
     near, random = export.neighbours_share(shared, place)
-    same = Mean.of(export.same_advice(B, export.unpack(*export.pack(weights)), shown, count[shown]))
-    facts = {"advice identical to the full model": same, "public shared by neighbours": round(near, 3), "public shared by two films at random": round(random, 3)}
-    print(facts)
-    _write(RESULTS / "page.json", json.dumps(facts, indent=2) + "\n")
+    same = export.same_advice(B, export.unpack(**export.pack(weights)), shown, count[shown])
+    facts = {
+        "advice identical to the full model": Mean.of(same),
+        "public shared by neighbours": round(near, 3),
+        "public shared by two films at random": round(random, 3),
+    }
+    print(json.dumps(facts, indent=2))
+    _write(RESULTS / "page.json", facts)
 
 
 def tables() -> None:
@@ -138,30 +149,55 @@ def tables() -> None:
 
 def everything() -> None:
     """Runs every step, in order."""
-    for step in (download, check, first_version, *(lambda name=name: tune(name) for name in data.FEWEST_LIKES_PER_FILM), test, page, tables):
-        step()
+    download()
+    check()
+    first_version()
+    for name in data.FEWEST_LIKES_PER_FILM:
+        tune(name)
+    test()
+    page()
+    tables()
 
 
-def _write(path: Path, text: str) -> None:
+def _most_liked(split: data.Split) -> tuple[np.ndarray, np.ndarray]:
+    """How many training people like each film, and the films of the page: the most liked ones, best first."""
+    count = np.asarray(split.train.sum(axis=0)).ravel().astype(int)
+    return count, np.argsort(-count, kind="stable")[: export.SHOWN]
+
+
+def _share(yes: np.ndarray) -> float:
+    return round(float(yes.mean()), 4)
+
+
+def _write(path: Path, content: dict, compact: bool = False) -> None:
     path.parent.mkdir(exist_ok=True)
-    path.write_text(text)
-    print(f"{path}: {len(text.encode()) // 1024} KB")
+    layout = {"separators": (",", ":")} if compact else {"indent": 2}
+    path.write_text(json.dumps(content, ensure_ascii=False, **layout) + "\n")
+    print(f"{path}: {path.stat().st_size // 1024} KB")
+
+
+COMMANDS = {
+    "download": download,
+    "check": check,
+    "first-version": first_version,
+    "tune": tune,
+    "test": test,
+    "page": page,
+    "tables": tables,
+    "all": everything,
+}
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="films", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name, step in {
-        "download": download, "check": check, "first-version": first_version, "tune": tune, "test": test, "page": page, "tables": tables, "all": everything,
-    }.items():
+    for name, step in COMMANDS.items():
         command = commands.add_parser(name, help=step.__doc__)
         if step is tune:
             command.add_argument("name", choices=data.FEWEST_LIKES_PER_FILM)
-        command.set_defaults(step=step)
     options = vars(parser.parse_args())
-    del options["command"]
-    step, start = options.pop("step"), time.time()
-    step(**options)
+    start = time.time()
+    COMMANDS[options.pop("command")](**options)
     print(f"Done in {time.time() - start:.0f} s", file=sys.stderr)
 
 

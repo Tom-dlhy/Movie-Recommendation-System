@@ -1,0 +1,158 @@
+{
+  "settings": {
+    "ease": {
+      "beta": 0.0,
+      "dropout": 0.0,
+      "penalty": 500.0
+    },
+    "model": {
+      "beta": 0.7,
+      "dropout": 0.3333,
+      "penalty": 10.0
+    }
+  },
+  "ml-20m": {
+    "training people": 116677,
+    "people judged": 10000,
+    "films": 20108,
+    "methods": {
+      "popular": {
+        "Recall@20": [
+          0.1618,
+          0.00195
+        ],
+        "Recall@50": [
+          0.23519,
+          0.00228
+        ],
+        "NDCG@100": [
+          0.19055,
+          0.00162
+        ],
+        "catalogue advised": 0.004,
+        "advice among the 1,000 most liked": 1.0
+      },
+      "ease": {
+        "Recall@20": [
+          0.39132,
+          0.00268
+        ],
+        "Recall@50": [
+          0.52107,
+          0.00281
+        ],
+        "NDCG@100": [
+          0.42026,
+          0.00214
+        ],
+        "catalogue advised": 0.1119,
+        "advice among the 1,000 most liked": 0.9669
+      },
+      "model": {
+        "Recall@20": [
+          0.39598,
+          0.00269
+        ],
+        "Recall@50": [
+          0.52808,
+          0.00283
+        ],
+        "NDCG@100": [
+          0.42701,
+          0.00213
+        ],
+        "catalogue advised": 0.1102,
+        "advice among the 1,000 most liked": 0.9699
+      }
+    },
+    "gain over ease": {
+      "Recall@20": [
+        0.00466,
+        0.00103
+      ],
+      "Recall@50": [
+        0.00701,
+        0.00103
+      ],
+      "NDCG@100": [
+        0.00675,
+        0.00055
+      ]
+    },
+    "hidden films among the 1,000 most liked": 0.7161,
+    "films under the limit without the held-out people": 0,
+    "their share of the hidden films": 0.0
+  },
+  "ml-32m": {
+    "training people": 178933,
+    "people judged": 10000,
+    "films": 10281,
+    "methods": {
+      "popular": {
+        "Recall@20": [
+          0.16141,
+          0.00189
+        ],
+        "Recall@50": [
+          0.23486,
+          0.00226
+        ],
+        "NDCG@100": [
+          0.19438,
+          0.00163
+        ],
+        "catalogue advised": 0.008,
+        "advice among the 1,000 most liked": 1.0
+      },
+      "ease": {
+        "Recall@20": [
+          0.39872,
+          0.00254
+        ],
+        "Recall@50": [
+          0.52454,
+          0.00263
+        ],
+        "NDCG@100": [
+          0.44148,
+          0.00209
+        ],
+        "catalogue advised": 0.2684,
+        "advice among the 1,000 most liked": 0.9489
+      },
+      "model": {
+        "Recall@20": [
+          0.40413,
+          0.00257
+        ],
+        "Recall@50": [
+          0.53013,
+          0.00264
+        ],
+        "NDCG@100": [
+          0.44705,
+          0.00207
+        ],
+        "catalogue advised": 0.2601,
+        "advice among the 1,000 most liked": 0.9564
+      }
+    },
+    "gain over ease": {
+      "Recall@20": [
+        0.00541,
+        0.00093
+      ],
+      "Recall@50": [
+        0.00559,
+        0.00099
+      ],
+      "NDCG@100": [
+        0.00556,
+        0.00052
+      ]
+    },
+    "hidden films among the 1,000 most liked": 0.6869,
+    "films under the limit without the held-out people": 404,
+    "their share of the hidden films": 0.0017
+  }
+}
