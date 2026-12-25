@@ -1,0 +1,55 @@
+{
+  "KNN then SVD (kept in 2024)": {
+    "MAE": [
+      0.7529,
+      0.0044
+    ],
+    "Recall@20": [
+      0.0289,
+      0.0106
+    ],
+    "rated 3 times or less": [
+      0.7265,
+      0.0846
+    ]
+  },
+  "Zeros then SVD (rejected in 2024)": {
+    "MAE": [
+      2.4137,
+      0.0014
+    ],
+    "Recall@20": [
+      0.4385,
+      0.0064
+    ],
+    "rated 3 times or less": [
+      0.0,
+      0.0
+    ]
+  },
+  "Film and person averages": {
+    "MAE": [
+      0.7483,
+      0.0043
+    ],
+    "Recall@20": [
+      0.0112,
+      0.0079
+    ],
+    "rated 3 times or less": [
+      0.7917,
+      0.077
+    ]
+  },
+  "Most popular films": {
+    "MAE": null,
+    "Recall@20": [
+      0.2252,
+      0.0041
+    ],
+    "rated 3 times or less": [
+      0.0,
+      0.0
+    ]
+  }
+}
